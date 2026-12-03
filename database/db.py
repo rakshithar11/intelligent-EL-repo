@@ -11,6 +11,7 @@ def conn():
 
 
 def init_db():
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     with conn() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS projects(
@@ -23,32 +24,75 @@ def init_db():
             mentor TEXT DEFAULT '',
             filename TEXT UNIQUE,
             uploaded_by TEXT DEFAULT '',
-            uploaded_at TEXT
+            uploaded_at TEXT,
+            status TEXT DEFAULT '',
+            keywords TEXT DEFAULT '',
+            comments TEXT DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS chunks(
             chunk_id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER,
             text TEXT
         );
+        CREATE TABLE IF NOT EXISTS team_members(
+            member_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id INTEGER NOT NULL,
+            member_number INTEGER NOT NULL,
+            student_name TEXT NOT NULL,
+            department TEXT NOT NULL,
+            FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
+            UNIQUE(project_id, member_number)
+        );
         """)
+        # Migrate existing databases without deleting existing projects.
+        existing = {r["name"] for r in c.execute("PRAGMA table_info(projects)")}
+        for column, definition in (
+            ("status", "TEXT DEFAULT ''"),
+            ("keywords", "TEXT DEFAULT ''"),
+            ("comments", "TEXT DEFAULT ''"),
+        ):
+            if column not in existing:
+                c.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
 
 
 # domain shown on the site: override if filled, else auto
 DOMAIN_SQL = "COALESCE(NULLIF(domain_override,''), domain_auto)"
 
 
-def add_project(title, domain_auto, year, filename, team="", mentor="", uploaded_by=""):
+def add_project(title, domain_auto, year, filename, team="", mentor="",
+                uploaded_by="", status="", keywords="", comments=""):
     with conn() as c:
         cur = c.execute(
-            "INSERT INTO projects(title,domain_auto,year,team,mentor,filename,uploaded_by,uploaded_at)"
-            " VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT INTO projects(title,domain_auto,year,team,mentor,filename,"
+            "uploaded_by,uploaded_at,status,keywords,comments) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (title, domain_auto, year, team, mentor, filename, uploaded_by,
-             datetime.now().strftime("%Y-%m-%d %H:%M")))
+             datetime.now().strftime("%Y-%m-%d %H:%M"), status, keywords, comments))
         return cur.lastrowid
 
 
+def add_team_members(project_id, members):
+    with conn() as c:
+        c.execute("DELETE FROM team_members WHERE project_id=?", (project_id,))
+        for number, member in enumerate(members, 1):
+            c.execute(
+                "INSERT INTO team_members(project_id,member_number,student_name,department) "
+                "VALUES (?,?,?,?)",
+                (project_id, number, member["name"].strip(), member["department"].strip())
+            )
+
+
+def get_team_members(project_id):
+    with conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT member_number, student_name, department FROM team_members "
+            "WHERE project_id=? ORDER BY member_number", (project_id,)
+        )]
+
+
 def update_project(pid, **fields):
-    allowed = {"title", "domain_override", "year", "team", "mentor"}
+    allowed = {"title", "domain_override", "year", "team", "mentor",
+               "status", "keywords", "comments"}
     fields = {k: v for k, v in fields.items() if k in allowed}
     if not fields:
         return
@@ -62,8 +106,9 @@ def delete_project(pid):
         ids = [r["chunk_id"] for r in c.execute(
             "SELECT chunk_id FROM chunks WHERE project_id=?", (pid,))]
         c.execute("DELETE FROM chunks WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM team_members WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
-    return ids  # used later to remove vectors from the search index
+    return ids
 
 
 def add_chunks(project_id, texts):
@@ -73,7 +118,7 @@ def add_chunks(project_id, texts):
             cur = c.execute("INSERT INTO chunks(project_id,text) VALUES (?,?)",
                             (project_id, t))
             ids.append(cur.lastrowid)
-    return ids  # same ids go into the search index
+    return ids
 
 
 def list_projects(domain=None, search=None):
@@ -83,8 +128,8 @@ def list_projects(domain=None, search=None):
         q += f" AND {DOMAIN_SQL}=?"
         p.append(domain)
     if search:
-        q += " AND (title LIKE ? OR team LIKE ? OR mentor LIKE ?)"
-        p += [f"%{search}%"] * 3
+        q += " AND (title LIKE ? OR team LIKE ? OR mentor LIKE ? OR keywords LIKE ?)"
+        p += [f"%{search}%"] * 4
     q += " ORDER BY uploaded_at DESC"
     with conn() as c:
         return [dict(r) for r in c.execute(q, p)]
