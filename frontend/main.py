@@ -1241,14 +1241,11 @@ elif page == "Upload Documents":
     )
 
     st.title("Upload Research Documents")
-
     st.caption(
         "Add EL project reports and research documents "
         "to the centralized repository."
     )
-
     st.divider()
-
     st.info("Supported formats: PDF and DOCX")
 
     files = st.file_uploader(
@@ -1260,25 +1257,60 @@ elif page == "Upload Documents":
     st.subheader("Project Information")
 
     c1, c2 = st.columns(2)
-
-    team = c1.text_input("Team name (optional)")
-    mentor = c2.text_input("Faculty mentor (optional)")
+    team = c1.text_input("Team name", key="upload_team")
+    mentor = c2.text_input("Faculty mentor", key="upload_mentor")
 
     c1, c2 = st.columns(2)
-
-    year = c1.text_input("Academic year (optional)")
-
+    year = c1.text_input("Academic year", key="upload_year")
     selected_domain = c2.selectbox(
         "Domain",
         ["Auto-detect"] + domain_options(),
         accept_new_options=True,
-        placeholder="Type or select a domain..."
+        placeholder="Type or select a domain...",
+        key="upload_domain"
+    )
+    final_domain = "" if selected_domain == "Auto-detect" else selected_domain
+
+    status_options = ["Proposed", "Ongoing", "Completed", "On Hold"]
+    project_status = st.selectbox(
+        "Project status",
+        status_options,
+        key="upload_status",
+        placeholder="Select project status"
     )
 
-    final_domain = (
-        "" if selected_domain == "Auto-detect"
-        else selected_domain
+    keyword_text = st.text_input(
+        "Project keywords (enter 3–4, separated by commas)",
+        placeholder="e.g. IoT, Predictive Maintenance, Industry 4.0",
+        key="upload_keywords"
     )
+    comments = st.text_area(
+        "Comments (optional)",
+        placeholder="Additional information about this project...",
+        key="upload_comments"
+    )
+
+    st.subheader("Team Members")
+    st.caption("Enter details for at least four and up to five students.")
+
+    team_members = []
+    for member_no in range(1, 6):
+        with st.container(border=True):
+            st.markdown(f"**Student {member_no}**")
+            name_col, dept_col = st.columns(2)
+            student_name = name_col.text_input(
+                "Student name",
+                key=f"upload_student_name_{member_no}"
+            )
+            department = dept_col.text_input(
+                "Department",
+                key=f"upload_student_department_{member_no}"
+            )
+            if student_name.strip() or department.strip():
+                team_members.append({
+                    "name": student_name.strip(),
+                    "department": department.strip()
+                })
 
     if st.button(
         "Process and Add Documents",
@@ -1286,31 +1318,54 @@ elif page == "Upload Documents":
         disabled=not files,
         use_container_width=True
     ):
+        keyword_list = [k.strip() for k in keyword_text.split(",") if k.strip()]
+        validation_errors = []
+        if not team.strip():
+            validation_errors.append("Enter the team name.")
+        if not mentor.strip():
+            validation_errors.append("Enter the faculty mentor.")
+        if not year.strip():
+            validation_errors.append("Enter the academic year.")
+        if not project_status:
+            validation_errors.append("Select the project status.")
+        if not 3 <= len(keyword_list) <= 4:
+            validation_errors.append("Enter exactly 3 or 4 project keywords.")
+        if len(team_members) < 4 or len(team_members) > 5:
+            validation_errors.append("Enter details for at least 4 and no more than 5 students.")
+        if any(not m["name"] or not m["department"] for m in team_members):
+            validation_errors.append("Each entered student must have both a name and a department.")
 
-        progress = st.progress(0.0)
+        if validation_errors:
+            for error in validation_errors:
+                st.error(error)
+        else:
+            progress = st.progress(0.0)
+            success_count = 0
+            for i, file in enumerate(files, 1):
+                with st.spinner(f"Processing {file.name}..."):
+                    success, message = ingest.add_document(
+                        os.path.basename(file.name),
+                        file.getvalue(),
+                        team=team.strip(),
+                        mentor=mentor.strip(),
+                        year=year.strip(),
+                        domain_override=final_domain,
+                        status=project_status,
+                        keywords=keyword_list,
+                        comments=comments.strip(),
+                        team_members=team_members
+                    )
+                if success:
+                    success_count += 1
+                    st.success(message)
+                else:
+                    st.error(message)
+                progress.progress(i / len(files))
 
-        for i, file in enumerate(files, 1):
-
-            with st.spinner(f"Processing {file.name}..."):
-
-                success, message = ingest.add_document(
-                    os.path.basename(file.name),
-                    file.getvalue(),
-                    team=team,
-                    mentor=mentor,
-                    year=year,
-                    domain_override=final_domain
-                )
-
-            if success:
-                st.success(message)
-            else:
-                st.error(message)
-
-            progress.progress(i / len(files))
-
-        # no st.rerun() here, so the messages above stay visible
-        st.info("Done. Open Browse Projects to see the new files.")
+            st.info(
+                f"Finished processing {len(files)} document(s); "
+                f"{success_count} added successfully. Open Browse Projects to see them."
+            )
 
 
 # =========================================================
