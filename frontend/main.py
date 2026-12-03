@@ -418,13 +418,13 @@ def project_card(p, prefix):
 
         members = db.get_team_members(p["id"])
         if members:
-            with st.expander("Team members"):
-                st.dataframe(
-                    [{"Student": m["student_name"], "Department": m["department"]}
-                     for m in members],
-                    hide_index=True,
-                    use_container_width=True
-                )
+            st.markdown("**Team members**")
+            st.dataframe(
+                [{"Student": m["student_name"], "Department": m["department"]}
+                 for m in members],
+                hide_index=True,
+                use_container_width=True
+            )
 
         if p.get("snippet"):
             st.caption("Matching content: " + p["snippet"])
