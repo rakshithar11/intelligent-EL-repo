@@ -79,7 +79,7 @@ def keyword_search(query, k=5, domain=None):
     ranked = []
     for p in db.list_projects():
         d = data.get(p["id"], {"words": set(), "score": 0, "best": (0, p["title"])})
-        meta = (p["title"] + " " + p["domain"]).lower()
+        meta = (p["title"] + " " + p["domain"] + " " + (p.get("keywords") or "")).lower()
         for w, pat in pats.items():
             if pat.search(meta):
                 d["words"].add(w)
