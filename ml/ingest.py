@@ -93,7 +93,8 @@ def guess_year(text):
 
 
 def add_document(filename, file_bytes=None, uploaded_by="", team="", mentor="",
-                 year="", domain_override=""):
+                 year="", domain_override="", status="", keywords=None,
+                 comments="", team_members=None):
     """Returns (ok, message). If file_bytes is None, file must already be in RAW."""
     os.makedirs(RAW, exist_ok=True)
     path = os.path.join(RAW, filename)
@@ -115,7 +116,10 @@ def add_document(filename, file_bytes=None, uploaded_by="", team="", mentor="",
         title=os.path.splitext(filename)[0],
         domain_auto=classify(text),
         year=year or guess_year(text),
-        filename=filename, team=team, mentor=mentor, uploaded_by=uploaded_by)
+        filename=filename, team=team, mentor=mentor, uploaded_by=uploaded_by,
+        status=status, keywords=", ".join(keywords or []), comments=comments)
+    if team_members:
+        db.add_team_members(pid, team_members)
     if domain_override:
         db.update_project(pid, domain_override=domain_override)
 
