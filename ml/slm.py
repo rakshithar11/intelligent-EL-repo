@@ -72,7 +72,8 @@ def build_context(hits):
         p = h["project"]
         head = (f"[{i}] Title: {p['title']} | Domain: {p['domain']} | "
                 f"Year: {p['year'] or 'n/a'} | Team: {p['team'] or 'n/a'} | "
-                f"Mentor: {p['mentor'] or 'n/a'}")
+                f"Mentor: {p['mentor'] or 'n/a'} | Status: {p.get('status') or 'n/a'} | "
+                f"Keywords: {p.get('keywords') or 'n/a'}")
         blocks.append(head + "\n" + h["text"][:CHUNK_CHARS])
     return "\n\n".join(blocks)
 
