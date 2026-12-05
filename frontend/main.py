@@ -318,6 +318,7 @@ with st.sidebar:
     navigation = [
         ("Overview", "⌂   Overview"),
         ("Browse Projects", "▤   Browse Projects"),
+        ("Keyword Count", "⌗   Keyword Count"),
         ("Intelligent Search", "⌕   Intelligent Search"),
         ("AI Assistant", "✦   AI Assistant"),
         ("Upload Documents", "⇧   Upload Documents")
@@ -1029,7 +1030,16 @@ elif page == "Browse Projects":
 
     st.divider()
 
-    selected_domain = domain_filter("browse")
+    filter_col1, filter_col2 = st.columns(2)
+    with filter_col1:
+        selected_domain = domain_filter("browse")
+    with filter_col2:
+        departments = db.list_departments()
+        selected_department = st.selectbox(
+            "Filter by student's department",
+            ["All Departments"] + departments,
+            key="browse_department"
+        )
 
     query = st.text_input(
         "Search projects",
@@ -1041,6 +1051,17 @@ elif page == "Browse Projects":
         if srch.dom_ok(p, selected_domain)
     ]
 
+    if selected_department != "All Departments":
+        department_matches = set()
+        for project in items:
+            members = db.get_team_members(project["id"])
+            if any(
+                m["department"].strip().casefold() == selected_department.casefold()
+                for m in members
+            ):
+                department_matches.add(project["id"])
+        items = [p for p in items if p["id"] in department_matches]
+
     st.write(f"**{len(items)} projects found**")
 
     pages = max(1, math.ceil(len(items) / 10))
@@ -1049,7 +1070,8 @@ elif page == "Browse Projects":
         "Page",
         min_value=1,
         max_value=pages,
-        value=1
+        value=1,
+        key="browse_page"
     )
 
     for p in items[(current_page - 1) * 10: current_page * 10]:
@@ -1057,7 +1079,92 @@ elif page == "Browse Projects":
 
 
 # =========================================================
-# 9. INTELLIGENT SEARCH
+# 9. KEYWORD COUNT
+# =========================================================
+
+elif page == "Keyword Count":
+
+    st.markdown(
+        '<div class="section-label">KEYWORD-BASED DISCOVERY</div>',
+        unsafe_allow_html=True
+    )
+
+    st.title("Keyword Count")
+    st.caption(
+        "Explore the keywords entered by mentors and discover projects "
+        "associated with each research topic."
+    )
+    st.divider()
+
+    keyword_projects = {}
+    for project in get_projects():
+        raw_keywords = project.get("keywords") or ""
+        if isinstance(raw_keywords, str):
+            project_keywords = raw_keywords.split(",")
+        else:
+            project_keywords = raw_keywords
+
+        for raw_keyword in project_keywords:
+            keyword = str(raw_keyword).strip()
+            if not keyword:
+                continue
+            normalized = keyword.casefold()
+            if normalized not in keyword_projects:
+                keyword_projects[normalized] = {
+                    "label": keyword,
+                    "projects": []
+                }
+            if not any(p["id"] == project["id"]
+                       for p in keyword_projects[normalized]["projects"]):
+                keyword_projects[normalized]["projects"].append(project)
+
+    if not keyword_projects:
+        st.info(
+            "No keywords have been added yet. Keywords entered while uploading "
+            "projects will automatically appear here."
+        )
+    else:
+        st.write(f"**{len(keyword_projects)} unique keywords in the repository**")
+        st.caption("Select a keyword to view all projects tagged with it.")
+
+        ordered_keywords = sorted(
+            keyword_projects.items(),
+            key=lambda item: (-len(item[1]["projects"]), item[1]["label"].casefold())
+        )
+
+        for start in range(0, len(ordered_keywords), 3):
+            cols = st.columns(3)
+            for col, (normalized, details) in zip(
+                cols, ordered_keywords[start:start + 3]
+            ):
+                with col:
+                    if st.button(
+                        f"{details['label']}  ·  {len(details['projects'])}",
+                        key=f"keyword_{normalized}",
+                        use_container_width=True,
+                        type=(
+                            "primary"
+                            if st.session_state.get("selected_keyword") == normalized
+                            else "secondary"
+                        )
+                    ):
+                        st.session_state.selected_keyword = normalized
+                        st.rerun()
+
+        selected_keyword = st.session_state.get("selected_keyword")
+        if selected_keyword in keyword_projects:
+            details = keyword_projects[selected_keyword]
+            st.divider()
+            st.subheader(
+                f"Projects tagged with “{details['label']}”"
+            )
+            st.write(f"**{len(details['projects'])} projects found**")
+            for project in details["projects"]:
+                project_card(project, "keyword")
+
+
+# =========================================================
+# 10. INTELLIGENT SEARCH
 # =========================================================
 
 elif page == "Intelligent Search":
