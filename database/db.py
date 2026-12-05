@@ -43,6 +43,17 @@ def init_db():
             FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
             UNIQUE(project_id, member_number)
         );
+        CREATE TABLE IF NOT EXISTS repository_keywords(
+            keyword_key TEXT PRIMARY KEY,
+            keyword_label TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS project_keywords(
+            project_id INTEGER NOT NULL,
+            keyword_key TEXT NOT NULL,
+            PRIMARY KEY(project_id, keyword_key),
+            FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
+            FOREIGN KEY(keyword_key) REFERENCES repository_keywords(keyword_key)
+        );
         """)
         # Migrate existing databases without deleting existing projects.
         existing = {r["name"] for r in c.execute("PRAGMA table_info(projects)")}
@@ -107,6 +118,7 @@ def delete_project(pid):
             "SELECT chunk_id FROM chunks WHERE project_id=?", (pid,))]
         c.execute("DELETE FROM chunks WHERE project_id=?", (pid,))
         c.execute("DELETE FROM team_members WHERE project_id=?", (pid,))
+        c.execute("DELETE FROM project_keywords WHERE project_id=?", (pid,))
         c.execute("DELETE FROM projects WHERE id=?", (pid,))
     return ids
 
@@ -163,6 +175,45 @@ def list_departments():
             "SELECT DISTINCT TRIM(department) FROM team_members "
             "WHERE TRIM(department) != '' ORDER BY 1 COLLATE NOCASE"
         ) if r[0]]
+
+
+def add_project_keywords(project_id, keywords):
+    """Register only mentor-entered upload keywords and link them to this project."""
+    with conn() as c:
+        for raw in keywords or []:
+            label = str(raw).strip()
+            if not label:
+                continue
+            key = label.casefold()
+            c.execute(
+                "INSERT OR IGNORE INTO repository_keywords(keyword_key, keyword_label) "
+                "VALUES (?, ?)", (key, label)
+            )
+            c.execute(
+                "INSERT OR IGNORE INTO project_keywords(project_id, keyword_key) "
+                "VALUES (?, ?)", (project_id, key)
+            )
+
+
+def list_keyword_counts():
+    with conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT k.keyword_key, k.keyword_label, COUNT(pk.project_id) AS project_count "
+            "FROM repository_keywords k LEFT JOIN project_keywords pk "
+            "ON pk.keyword_key = k.keyword_key "
+            "GROUP BY k.keyword_key, k.keyword_label "
+            "ORDER BY project_count DESC, k.keyword_label COLLATE NOCASE"
+        )]
+
+
+def get_projects_by_keyword(keyword_key):
+    with conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT p.*, COALESCE(NULLIF(p.domain_override,''), p.domain_auto) AS domain "
+            "FROM projects p JOIN project_keywords pk ON pk.project_id = p.id "
+            "WHERE pk.keyword_key = ? ORDER BY p.uploaded_at DESC",
+            (keyword_key,)
+        )]
 
 
 def filename_exists(filename):
