@@ -157,6 +157,14 @@ def list_domains():
             f"SELECT DISTINCT {DOMAIN_SQL} FROM projects ORDER BY 1") if r[0]]
 
 
+def list_departments():
+    with conn() as c:
+        return [r[0] for r in c.execute(
+            "SELECT DISTINCT TRIM(department) FROM team_members "
+            "WHERE TRIM(department) != '' ORDER BY 1 COLLATE NOCASE"
+        ) if r[0]]
+
+
 def filename_exists(filename):
     with conn() as c:
         return c.execute("SELECT 1 FROM projects WHERE filename=?",
