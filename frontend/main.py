@@ -1091,79 +1091,54 @@ elif page == "Keyword Count":
 
     st.title("Keyword Count")
     st.caption(
-        "Explore the keywords entered by mentors and discover projects "
-        "associated with each research topic."
+        "This list contains only unique keywords explicitly entered by mentors "
+        "when uploading projects."
     )
     st.divider()
 
-    keyword_projects = {}
-    for project in get_projects():
-        raw_keywords = project.get("keywords") or ""
-        if isinstance(raw_keywords, str):
-            project_keywords = raw_keywords.split(",")
-        else:
-            project_keywords = raw_keywords
+    keyword_counts = db.list_keyword_counts()
 
-        for raw_keyword in project_keywords:
-            keyword = str(raw_keyword).strip()
-            if not keyword:
-                continue
-            normalized = keyword.casefold()
-            if normalized not in keyword_projects:
-                keyword_projects[normalized] = {
-                    "label": keyword,
-                    "projects": []
-                }
-            if not any(p["id"] == project["id"]
-                       for p in keyword_projects[normalized]["projects"]):
-                keyword_projects[normalized]["projects"].append(project)
-
-    if not keyword_projects:
+    if not keyword_counts:
         st.info(
-            "No keywords have been added yet. Keywords entered while uploading "
-            "projects will automatically appear here."
+            "No keywords have been registered yet. Keywords will be added here "
+            "when mentors enter them in the Upload Documents section."
         )
     else:
-        st.write(f"**{len(keyword_projects)} unique keywords in the repository**")
+        st.write(f"**{len(keyword_counts)} unique keywords in the repository**")
         st.caption("Select a keyword to view all projects tagged with it.")
 
-        ordered_keywords = sorted(
-            keyword_projects.items(),
-            key=lambda item: (-len(item[1]["projects"]), item[1]["label"].casefold())
-        )
-
-        for start in range(0, len(ordered_keywords), 3):
+        for start_index in range(0, len(keyword_counts), 3):
             cols = st.columns(3)
-            for col, (normalized, details) in zip(
-                cols, ordered_keywords[start:start + 3]
-            ):
+            for col, keyword in zip(cols, keyword_counts[start_index:start_index + 3]):
                 with col:
                     if st.button(
-                        f"{details['label']}  ·  {len(details['projects'])}",
-                        key=f"keyword_{normalized}",
+                        f"{keyword['keyword_label']}  ·  {keyword['project_count']}",
+                        key=f"keyword_{keyword['keyword_key']}",
                         use_container_width=True,
                         type=(
                             "primary"
-                            if st.session_state.get("selected_keyword") == normalized
+                            if st.session_state.get("selected_keyword") == keyword["keyword_key"]
                             else "secondary"
                         )
                     ):
-                        st.session_state.selected_keyword = normalized
+                        st.session_state.selected_keyword = keyword["keyword_key"]
                         st.rerun()
 
         selected_keyword = st.session_state.get("selected_keyword")
-        if selected_keyword in keyword_projects:
-            details = keyword_projects[selected_keyword]
-            st.divider()
-            st.subheader(
-                f"Projects tagged with “{details['label']}”"
+        known_keys = {item["keyword_key"] for item in keyword_counts}
+        if selected_keyword in known_keys:
+            selected_label = next(
+                item["keyword_label"] for item in keyword_counts
+                if item["keyword_key"] == selected_keyword
             )
-            st.write(f"**{len(details['projects'])} projects found**")
-            for project in details["projects"]:
+            matching_projects = db.get_projects_by_keyword(selected_keyword)
+            st.divider()
+            st.subheader(f"Projects tagged with “{selected_label}”")
+            st.write(f"**{len(matching_projects)} projects found**")
+            for project in matching_projects:
                 project_card(project, "keyword")
 
 
-# =========================================================
 # 10. INTELLIGENT SEARCH
 # =========================================================
 
