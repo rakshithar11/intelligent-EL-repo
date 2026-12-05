@@ -120,6 +120,8 @@ def add_document(filename, file_bytes=None, uploaded_by="", team="", mentor="",
         status=status, keywords=", ".join(keywords or []), comments=comments)
     if team_members:
         db.add_team_members(pid, team_members)
+    # Only keywords explicitly entered by the mentor during upload are registered.
+    db.add_project_keywords(pid, keywords or [])
     if domain_override:
         db.update_project(pid, domain_override=domain_override)
 
