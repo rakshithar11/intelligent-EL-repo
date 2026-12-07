@@ -59,6 +59,8 @@ def init_db():
         existing = {r["name"] for r in c.execute("PRAGMA table_info(projects)")}
         for column, definition in (
             ("status", "TEXT DEFAULT ''"),
+            ("progress_status", "TEXT DEFAULT ''"),
+            ("publication_status", "TEXT DEFAULT 'Not Yet Submitted'"),
             ("keywords", "TEXT DEFAULT ''"),
             ("comments", "TEXT DEFAULT ''"),
         ):
@@ -71,14 +73,16 @@ DOMAIN_SQL = "COALESCE(NULLIF(domain_override,''), domain_auto)"
 
 
 def add_project(title, domain_auto, year, filename, team="", mentor="",
-                uploaded_by="", status="", keywords="", comments=""):
+                uploaded_by="", status="", keywords="", comments="",
+                progress_status="", publication_status="Not Yet Submitted"):
     with conn() as c:
         cur = c.execute(
             "INSERT INTO projects(title,domain_auto,year,team,mentor,filename,"
-            "uploaded_by,uploaded_at,status,keywords,comments) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "uploaded_by,uploaded_at,status,progress_status,publication_status,keywords,comments) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (title, domain_auto, year, team, mentor, filename, uploaded_by,
-             datetime.now().strftime("%Y-%m-%d %H:%M"), status, keywords, comments))
+             datetime.now().strftime("%Y-%m-%d %H:%M"), status,
+             progress_status or status, publication_status, keywords, comments))
         return cur.lastrowid
 
 
@@ -103,7 +107,7 @@ def get_team_members(project_id):
 
 def update_project(pid, **fields):
     allowed = {"title", "domain_override", "year", "team", "mentor",
-               "status", "keywords", "comments"}
+               "status", "progress_status", "publication_status", "keywords", "comments"}
     fields = {k: v for k, v in fields.items() if k in allowed}
     if not fields:
         return
