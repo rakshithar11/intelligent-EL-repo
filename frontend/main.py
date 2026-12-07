@@ -1096,7 +1096,7 @@ elif page == "Explore Projects":
         )
 
     st.markdown("**Filter results**")
-    filter_col1, filter_col2, filter_col3 = st.columns(3)
+    filter_col1, filter_col2, filter_col3, filter_col4 = st.columns(4)
     with filter_col1:
         selected_domain = domain_filter("explore")
     with filter_col2:
@@ -1121,7 +1121,7 @@ elif page == "Explore Projects":
             progress_filter_options,
             key="explore_progress"
         )
-    with filter_col3:
+    with filter_col4:
         publication_filter_options = [
             "All Publication Statuses",
             "Not Yet Submitted",
