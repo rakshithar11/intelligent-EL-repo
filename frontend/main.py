@@ -411,8 +411,12 @@ def project_card(p, prefix):
             f"**Mentor:** {p.get('mentor') or '-'}"
         )
 
-        if p.get("status"):
-            st.write(f"**Project status:** {p['status']}")
+        if p.get("progress_status"):
+            st.write(f"**Research progress:** {p['progress_status']}")
+        elif p.get("status"):
+            st.write(f"**Research progress:** {p['status']}")
+        if p.get("publication_status"):
+            st.write(f"**Publication status:** {p['publication_status']}")
         if p.get("keywords"):
             st.write(f"**Keywords:** {p['keywords']}")
         if p.get("comments"):
@@ -470,6 +474,37 @@ def project_card(p, prefix):
                     p.get("mentor") or ""
                 )
 
+                progress_options = [
+                    "Ongoing",
+                    "Preliminary Results",
+                    "Partial Research Gaps Addressed",
+                    "Research Gaps Addressed",
+                    "Completed",
+                    "On Hold"
+                ]
+                publication_options = [
+                    "Not Yet Submitted",
+                    "Submitted for Paper",
+                    "Under Paper Review",
+                    "Paper Accepted",
+                    "Paper Published"
+                ]
+                current_progress = p.get("progress_status") or p.get("status") or "Ongoing"
+                current_publication = p.get("publication_status") or "Not Yet Submitted"
+
+                progress_input = st.selectbox(
+                    "Research progress",
+                    progress_options,
+                    index=progress_options.index(current_progress)
+                    if current_progress in progress_options else 0
+                )
+                publication_input = st.selectbox(
+                    "Publication status",
+                    publication_options,
+                    index=publication_options.index(current_publication)
+                    if current_publication in publication_options else 0
+                )
+
                 options = ["Auto-detect"] + domain_options()
                 current = p.get("domain_override") or ""
 
@@ -493,7 +528,10 @@ def project_card(p, prefix):
                         year=year_input,
                         team=team_input,
                         mentor=mentor_input,
-                        domain_override=final_domain
+                        domain_override=final_domain,
+                        status=progress_input,
+                        progress_status=progress_input,
+                        publication_status=publication_input
                     )
 
                     st.success("Project details updated.")
@@ -1069,11 +1107,33 @@ elif page == "Explore Projects":
             key="explore_department"
         )
     with filter_col3:
-        statuses = ["All Statuses", "Proposed", "Ongoing", "Completed", "On Hold"]
-        selected_status = st.selectbox(
-            "Project status",
-            statuses,
-            key="explore_status"
+        progress_filter_options = [
+            "All Progress",
+            "Ongoing",
+            "Preliminary Results",
+            "Partial Research Gaps Addressed",
+            "Research Gaps Addressed",
+            "Completed",
+            "On Hold"
+        ]
+        selected_progress = st.selectbox(
+            "Research progress",
+            progress_filter_options,
+            key="explore_progress"
+        )
+    with filter_col3:
+        publication_filter_options = [
+            "All Publication Statuses",
+            "Not Yet Submitted",
+            "Submitted for Paper",
+            "Under Paper Review",
+            "Paper Accepted",
+            "Paper Published"
+        ]
+        selected_publication = st.selectbox(
+            "Publication status",
+            publication_filter_options,
+            key="explore_publication"
         )
 
     action_col1, action_col2 = st.columns([3, 1])
@@ -1118,8 +1178,14 @@ elif page == "Explore Projects":
             project for project in results
             if srch.dom_ok(project, selected_domain)
             and (
-                selected_status == "All Statuses"
-                or (project.get("status") or "").casefold() == selected_status.casefold()
+                selected_progress == "All Progress"
+                or (project.get("progress_status") or project.get("status") or "").casefold()
+                == selected_progress.casefold()
+            )
+            and (
+                selected_publication == "All Publication Statuses"
+                or (project.get("publication_status") or "Not Yet Submitted").casefold()
+                == selected_publication.casefold()
             )
         ]
 
@@ -1369,12 +1435,33 @@ elif page == "Upload Documents":
     )
     final_domain = "" if selected_domain == "Auto-detect" else selected_domain
 
-    status_options = ["Proposed", "Ongoing", "Completed", "On Hold"]
-    project_status = st.selectbox(
-        "Project status",
-        status_options,
-        key="upload_status",
-        placeholder="Select project status"
+    progress_options = [
+        "Ongoing",
+        "Preliminary Results",
+        "Partial Research Gaps Addressed",
+        "Research Gaps Addressed",
+        "Completed",
+        "On Hold"
+    ]
+    publication_options = [
+        "Not Yet Submitted",
+        "Submitted for Paper",
+        "Under Paper Review",
+        "Paper Accepted",
+        "Paper Published"
+    ]
+
+    progress_status = st.selectbox(
+        "Research progress",
+        progress_options,
+        key="upload_progress_status",
+        help="Indicates how far the project has progressed in its research objectives and gaps."
+    )
+    publication_status = st.selectbox(
+        "Publication status",
+        publication_options,
+        key="upload_publication_status",
+        help="Tracks the paper or publication stage independently of research progress."
     )
 
     keyword_text = st.text_input(
@@ -1424,8 +1511,10 @@ elif page == "Upload Documents":
             validation_errors.append("Enter the faculty mentor.")
         if not year.strip():
             validation_errors.append("Enter the academic year.")
-        if not project_status:
-            validation_errors.append("Select the project status.")
+        if not progress_status:
+            validation_errors.append("Select the research progress.")
+        if not publication_status:
+            validation_errors.append("Select the publication status.")
         if not 3 <= len(keyword_list) <= 4:
             validation_errors.append("Enter exactly 3 or 4 project keywords.")
         if len(team_members) < 4 or len(team_members) > 5:
@@ -1448,7 +1537,9 @@ elif page == "Upload Documents":
                         mentor=mentor.strip(),
                         year=year.strip(),
                         domain_override=final_domain,
-                        status=project_status,
+                        status=progress_status,
+                        progress_status=progress_status,
+                        publication_status=publication_status,
                         keywords=keyword_list,
                         comments=comments.strip(),
                         team_members=team_members
