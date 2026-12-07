@@ -66,6 +66,17 @@ def init_db():
         ):
             if column not in existing:
                 c.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
+        # Backfill new fields for projects already in the repository.
+        c.execute(
+            "UPDATE projects SET progress_status = CASE "
+            "WHEN status = 'Proposed' THEN 'Ongoing' "
+            "ELSE COALESCE(NULLIF(progress_status, ''), status) END "
+            "WHERE progress_status IS NULL OR progress_status = ''"
+        )
+        c.execute(
+            "UPDATE projects SET publication_status = 'Not Yet Submitted' "
+            "WHERE publication_status IS NULL OR publication_status = ''"
+        )
 
 
 # domain shown on the site: override if filled, else auto
