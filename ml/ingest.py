@@ -94,7 +94,8 @@ def guess_year(text):
 
 def add_document(filename, file_bytes=None, uploaded_by="", team="", mentor="",
                  year="", domain_override="", status="", keywords=None,
-                 comments="", team_members=None):
+                 comments="", team_members=None, progress_status="",
+                 publication_status="Not Yet Submitted"):
     """Returns (ok, message). If file_bytes is None, file must already be in RAW."""
     os.makedirs(RAW, exist_ok=True)
     path = os.path.join(RAW, filename)
@@ -117,7 +118,10 @@ def add_document(filename, file_bytes=None, uploaded_by="", team="", mentor="",
         domain_auto=classify(text),
         year=year or guess_year(text),
         filename=filename, team=team, mentor=mentor, uploaded_by=uploaded_by,
-        status=status, keywords=", ".join(keywords or []), comments=comments)
+        status=progress_status or status,
+        progress_status=progress_status or status,
+        publication_status=publication_status,
+        keywords=", ".join(keywords or []), comments=comments)
     if team_members:
         db.add_team_members(pid, team_members)
     # Only keywords explicitly entered by the mentor during upload are registered.
