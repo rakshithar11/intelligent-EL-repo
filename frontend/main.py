@@ -317,9 +317,8 @@ with st.sidebar:
 
     navigation = [
         ("Overview", "⌂   Overview"),
-        ("Browse Projects", "▤   Browse Projects"),
+        ("Explore Projects", "⌕   Explore Projects"),
         ("Keyword Count", "⌗   Keyword Count"),
-        ("Intelligent Search", "⌕   Intelligent Search"),
         ("AI Assistant", "✦   AI Assistant"),
         ("Upload Documents", "⇧   Upload Documents")
     ]
@@ -340,8 +339,7 @@ with st.sidebar:
 
     extra_pages = [
         ("Faculty Directory", "♧   Faculty Directory"),
-        ("Research Analytics", "▥   Research Analytics"),
-        ("SDG 9 Insights", "◇   SDG 9 Insights")
+        ("Research Analytics", "▥   Research Analytics")
     ]
 
     for page_name, label in extra_pages:
@@ -375,6 +373,9 @@ with st.sidebar:
         BUILD · INNOVATE
     </div>
     """)
+
+if st.session_state.page in ["Browse Projects", "Intelligent Search", "SDG 9 Insights"]:
+    st.session_state.page = "Explore Projects"
 
 page = st.session_state.page
 
@@ -1012,70 +1013,151 @@ if page == "Overview":
 
 
 # =========================================================
-# 8. BROWSE PROJECTS
+# 8. EXPLORE PROJECTS
 # =========================================================
 
-elif page == "Browse Projects":
+elif page == "Explore Projects":
 
     st.markdown(
-        '<div class="section-label">EXPLORE EXISTING WORK</div>',
+        '<div class="section-label">DISCOVER EXISTING RESEARCH</div>',
         unsafe_allow_html=True
     )
 
-    st.title("Project Repository")
-
+    st.title("Explore Projects")
     st.caption(
-        "Browse, filter and explore previously completed EL projects."
+        "Search project records or discover research hidden inside uploaded reports."
     )
-
     st.divider()
 
-    filter_col1, filter_col2 = st.columns(2)
+    query = st.text_input(
+        "Search projects and research topics",
+        placeholder="e.g. Predictive maintenance, IoT, energy-efficient manufacturing...",
+        key="explore_query"
+    )
+
+    search_col, limit_col = st.columns([2, 1])
+    with search_col:
+        mode = st.selectbox(
+            "Search method",
+            ["hybrid", "keyword", "semantic"],
+            format_func=lambda value: {
+                "hybrid": "Hybrid — keyword + semantic",
+                "keyword": "Keyword — exact terms",
+                "semantic": "Semantic — related concepts"
+            }[value],
+            help=(
+                "Keyword searches exact terms in report text and project metadata. "
+                "Semantic finds conceptually related content. Hybrid combines both."
+            ),
+            key="explore_mode"
+        )
+    with limit_col:
+        max_results = st.slider(
+            "Maximum search results",
+            5, 30, 10, key="explore_limit"
+        )
+
+    st.markdown("**Filter results**")
+    filter_col1, filter_col2, filter_col3 = st.columns(3)
     with filter_col1:
-        selected_domain = domain_filter("browse")
+        selected_domain = domain_filter("explore")
     with filter_col2:
         departments = db.list_departments()
         selected_department = st.selectbox(
-            "Filter by student's department",
+            "Student department",
             ["All Departments"] + departments,
-            key="browse_department"
+            key="explore_department"
+        )
+    with filter_col3:
+        statuses = ["All Statuses", "Proposed", "Ongoing", "Completed", "On Hold"]
+        selected_status = st.selectbox(
+            "Project status",
+            statuses,
+            key="explore_status"
         )
 
-    query = st.text_input(
-        "Search projects",
-        placeholder="Enter project title, team or mentor..."
-    )
+    action_col1, action_col2 = st.columns([3, 1])
+    with action_col1:
+        search_clicked = st.button(
+            "Search Repository",
+            type="primary",
+            use_container_width=True
+        )
+    with action_col2:
+        clear_clicked = st.button(
+            "Clear Search",
+            use_container_width=True
+        )
 
-    items = [
-        p for p in db.list_projects(search=query or None)
-        if srch.dom_ok(p, selected_domain)
-    ]
+    if clear_clicked:
+        st.session_state.pop("explore_results", None)
+        st.session_state["explore_query"] = ""
+        st.rerun()
 
-    if selected_department != "All Departments":
-        department_matches = set()
-        for project in items:
-            members = db.get_team_members(project["id"])
-            if any(
-                m["department"].strip().casefold() == selected_department.casefold()
-                for m in members
-            ):
-                department_matches.add(project["id"])
-        items = [p for p in items if p["id"] in department_matches]
+    if search_clicked:
+        if query.strip():
+            with st.spinner("Searching project records and uploaded documents..."):
+                st.session_state.explore_results = srch.search(
+                    query.strip(),
+                    k=max_results,
+                    domain=selected_domain,
+                    mode=mode
+                )
+        else:
+            st.session_state.explore_results = db.list_projects()
 
-    st.write(f"**{len(items)} projects found**")
+    results = st.session_state.get("explore_results")
 
-    pages = max(1, math.ceil(len(items) / 10))
+    if results is None:
+        st.info(
+            "Enter a research topic and select Search Repository, or leave the "
+            "search box empty to browse all projects."
+        )
+    else:
+        filtered_results = [
+            project for project in results
+            if srch.dom_ok(project, selected_domain)
+            and (
+                selected_status == "All Statuses"
+                or (project.get("status") or "").casefold() == selected_status.casefold()
+            )
+        ]
 
-    current_page = st.number_input(
-        "Page",
-        min_value=1,
-        max_value=pages,
-        value=1,
-        key="browse_page"
-    )
+        if selected_department != "All Departments":
+            matching_ids = set()
+            for project in filtered_results:
+                members = db.get_team_members(project["id"])
+                if any(
+                    member["department"].strip().casefold()
+                    == selected_department.casefold()
+                    for member in members
+                ):
+                    matching_ids.add(project["id"])
+            filtered_results = [
+                project for project in filtered_results
+                if project["id"] in matching_ids
+            ]
 
-    for p in items[(current_page - 1) * 10: current_page * 10]:
-        project_card(p, "browse")
+        st.divider()
+        st.subheader(f"{len(filtered_results)} projects found")
+
+        if filtered_results:
+            pages = max(1, math.ceil(len(filtered_results) / 10))
+            current_page = st.number_input(
+                "Page",
+                min_value=1,
+                max_value=pages,
+                value=1,
+                key="explore_page"
+            )
+            for project in filtered_results[
+                (current_page - 1) * 10: current_page * 10
+            ]:
+                project_card(project, "explore")
+        else:
+            st.warning(
+                "No matching projects found. Try another search term or adjust the filters."
+            )
 
 
 # =========================================================
@@ -1137,89 +1219,6 @@ elif page == "Keyword Count":
             st.write(f"**{len(matching_projects)} projects found**")
             for project in matching_projects:
                 project_card(project, "keyword")
-
-
-# 10. INTELLIGENT SEARCH
-# =========================================================
-
-elif page == "Intelligent Search":
-
-    st.markdown(
-        '<div class="section-label">AI-POWERED DISCOVERY</div>',
-        unsafe_allow_html=True
-    )
-
-    st.title("Intelligent Research Search")
-
-    st.caption(
-        "Discover relevant projects through keyword and semantic retrieval."
-    )
-
-    st.divider()
-
-    query = st.text_input(
-        "What are you researching?",
-        placeholder="e.g. Energy-efficient manufacturing using IoT"
-    )
-
-    c1, c2 = st.columns(2)
-
-    mode = c1.selectbox(
-        "Search method",
-        ["hybrid", "semantic", "keyword"],
-        help="Keyword finds exact words. Semantic finds similar meaning. Hybrid combines both."
-    )
-
-    max_results = c2.slider(
-        "Maximum results",
-        3,
-        20,
-        5
-    )
-
-    selected_domain = domain_filter("search")
-
-    # results are stored in session_state so they survive
-    # clicks on Edit / Delete / Prepare download inside the cards
-    if st.button(
-        "Search Repository",
-        type="primary",
-        use_container_width=True
-    ):
-
-        if query.strip():
-
-            with st.spinner("Searching the repository..."):
-
-                st.session_state.results = srch.search(
-                    query,
-                    k=max_results,
-                    domain=selected_domain,
-                    mode=mode
-                )
-
-        else:
-
-            st.warning("Please enter a search query.")
-
-    results = st.session_state.get("results")
-
-    if results is not None:
-
-        st.divider()
-
-        st.subheader(f"{len(results)} relevant projects found")
-
-        if results:
-
-            for p in results:
-                project_card(p, "search")
-
-        else:
-
-            st.warning(
-                "No matching projects found. Try different search terms."
-            )
 
 
 # =========================================================
@@ -1463,7 +1462,7 @@ elif page == "Upload Documents":
 
             st.info(
                 f"Finished processing {len(files)} document(s); "
-                f"{success_count} added successfully. Open Browse Projects to see them."
+                f"{success_count} added successfully. Open Explore Projects to see them."
             )
 
 
@@ -1471,7 +1470,7 @@ elif page == "Upload Documents":
 # 12. FUTURE MODULES
 # =========================================================
 
-elif page in ["Faculty Directory", "Research Analytics", "SDG 9 Insights"]:
+elif page in ["Faculty Directory", "Research Analytics"]:
 
     from analytics import pages as ap
 
@@ -1479,5 +1478,3 @@ elif page in ["Faculty Directory", "Research Analytics", "SDG 9 Insights"]:
         ap.show_analytics(all_projects)
     elif page == "Faculty Directory":
         ap.show_faculty(all_projects)
-    else:
-        ap.show_sdg9(all_projects)
