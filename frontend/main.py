@@ -1491,7 +1491,7 @@ elif page == "Upload Documents":
                 "Department",
                 key=f"upload_student_department_{member_no}"
             )
-            if student_name.strip() or department.strip():
+            if student_name.strip():
                 team_members.append({
                     "name": student_name.strip(),
                     "department": department.strip()
