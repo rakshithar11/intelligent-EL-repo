@@ -93,7 +93,7 @@ def add_project(title, domain_auto, year, filename, team="", mentor="",
             "INSERT INTO projects(title,domain_auto,year,team,mentor,filename,"
             "uploaded_by,uploaded_at,status,progress_status,publication_status,keywords,comments) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (title, domain_auto, "2026", team, mentor, filename, uploaded_by,
+            (title, domain_auto, year, team, mentor, filename, uploaded_by,
              datetime.now().strftime("%Y-%m-%d %H:%M"), status,
              progress_status or status, publication_status, keywords, comments))
         return cur.lastrowid
