@@ -281,6 +281,26 @@ def domain_options():
     return sorted(set(ingest.DOMAINS) | set(get_domains()))
 
 
+DEPARTMENTS = [
+    "Aerospace Engineering",
+    "Artificial Intelligence and Machine Learning",
+    "Biotechnology",
+    "Chemical Engineering",
+    "Civil Engineering",
+    "Computer Science and Engineering",
+    "Computer Science and Engineering (Artificial Intelligence and Machine Learning)",
+    "Computer Science and Engineering (Cyber Security)",
+    "Computer Science and Engineering (Data Science)",
+    "Electrical and Electronics Engineering",
+    "Electronics and Communication Engineering",
+    "Electronics and Instrumentation Engineering",
+    "Industrial Engineering and Management",
+    "Information Science and Engineering",
+    "Mechanical Engineering",
+    "Electronics and Telecommunication Engineering",
+]
+
+
 # =========================================================
 # 4. SIDEBAR NAVIGATION
 # =========================================================
@@ -459,9 +479,10 @@ def project_card(p, prefix):
                     p.get("title") or ""
                 )
 
-                year_input = st.text_input(
-                    "Year",
-                    p.get("year") or ""
+                year_input = st.selectbox(
+                    "Academic year",
+                    ["2026"],
+                    index=0
                 )
 
                 team_input = st.text_input(
@@ -1100,10 +1121,9 @@ elif page == "Explore Projects":
     with filter_col1:
         selected_domain = domain_filter("explore")
     with filter_col2:
-        departments = db.list_departments()
         selected_department = st.selectbox(
             "Student department",
-            ["All Departments"] + departments,
+            ["All Departments"] + DEPARTMENTS,
             key="explore_department"
         )
     with filter_col3:
@@ -1425,7 +1445,7 @@ elif page == "Upload Documents":
     mentor = c2.text_input("Faculty mentor", key="upload_mentor")
 
     c1, c2 = st.columns(2)
-    year = c1.text_input("Academic year", key="upload_year")
+    year = c1.selectbox("Academic year", ["2026"], key="upload_year")
     selected_domain = c2.selectbox(
         "Domain",
         ["Auto-detect"] + domain_options(),
@@ -1487,8 +1507,9 @@ elif page == "Upload Documents":
                 "Student name",
                 key=f"upload_student_name_{member_no}"
             )
-            department = dept_col.text_input(
+            department = dept_col.selectbox(
                 "Department",
+                DEPARTMENTS,
                 key=f"upload_student_department_{member_no}"
             )
             if student_name.strip():
