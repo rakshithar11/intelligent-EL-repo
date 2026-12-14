@@ -21,7 +21,7 @@ from backend import search as srch
 from ml import slm
 
 st.set_page_config(
-    page_title="EL Research Repository",
+    page_title="ORBIS",
     page_icon="📚",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -321,13 +321,7 @@ with st.sidebar:
             font-weight:800;
             color:#E96D35;
             letter-spacing:-0.7px;">
-            EL REPOSITORY
-        </div>
-        <div style="
-            font-size:12px;
-            color:#77818D;
-            margin-top:4px;">
-            RV College of Engineering
+            ORBIS
         </div>
     </div>
     """)
@@ -752,6 +746,16 @@ def show_hero():
             z-index:2;
             width:58%;
             padding:34px 36px 32px 36px;">
+
+            <div style="
+                font-family:'Outfit',sans-serif;
+                font-size:27px;
+                font-weight:800;
+                letter-spacing:1px;
+                color:#26313D;
+                margin-bottom:14px;">
+                ORBIS
+            </div>
 
             <div style="
                 display:inline-block;
