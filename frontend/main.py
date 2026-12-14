@@ -479,10 +479,9 @@ def project_card(p, prefix):
                     p.get("title") or ""
                 )
 
-                year_input = st.selectbox(
+                year_input = st.text_input(
                     "Academic year",
-                    ["2026"],
-                    index=0
+                    p.get("year") or "2026"
                 )
 
                 team_input = st.text_input(
@@ -1445,7 +1444,11 @@ elif page == "Upload Documents":
     mentor = c2.text_input("Faculty mentor", key="upload_mentor")
 
     c1, c2 = st.columns(2)
-    year = c1.selectbox("Academic year", ["2026"], key="upload_year")
+    year = c1.text_input(
+        "Academic year",
+        placeholder="e.g. 2026",
+        key="upload_year"
+    )
     selected_domain = c2.selectbox(
         "Domain",
         ["Auto-detect"] + domain_options(),
