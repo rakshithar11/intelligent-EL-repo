@@ -40,6 +40,8 @@ def init_db():
             member_number INTEGER NOT NULL,
             student_name TEXT NOT NULL,
             department TEXT NOT NULL,
+            batch TEXT DEFAULT '',
+            semester TEXT DEFAULT '',
             FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
             UNIQUE(project_id, member_number)
         );
@@ -63,9 +65,20 @@ def init_db():
             ("publication_status", "TEXT DEFAULT 'Not Yet Submitted'"),
             ("keywords", "TEXT DEFAULT ''"),
             ("comments", "TEXT DEFAULT ''"),
+            ("mentor_department", "TEXT DEFAULT ''"),
+            ("mentor_email", "TEXT DEFAULT ''"),
+            ("mentor_contact", "TEXT DEFAULT ''"),
         ):
             if column not in existing:
                 c.execute(f"ALTER TABLE projects ADD COLUMN {column} {definition}")
+
+        member_columns = {r["name"] for r in c.execute("PRAGMA table_info(team_members)")}
+        for column, definition in (
+            ("batch", "TEXT DEFAULT ''"),
+            ("semester", "TEXT DEFAULT ''"),
+        ):
+            if column not in member_columns:
+                c.execute(f"ALTER TABLE team_members ADD COLUMN {column} {definition}")
         # Backfill new fields for projects already in the repository.
         c.execute(
             "UPDATE projects SET progress_status = CASE "
@@ -87,15 +100,18 @@ DOMAIN_SQL = "COALESCE(NULLIF(domain_override,''), domain_auto)"
 
 def add_project(title, domain_auto, year, filename, team="", mentor="",
                 uploaded_by="", status="", keywords="", comments="",
-                progress_status="", publication_status="Not Yet Submitted"):
+                progress_status="", publication_status="Not Yet Submitted",
+                mentor_department="", mentor_email="", mentor_contact=""):
     with conn() as c:
         cur = c.execute(
             "INSERT INTO projects(title,domain_auto,year,team,mentor,filename,"
-            "uploaded_by,uploaded_at,status,progress_status,publication_status,keywords,comments) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "uploaded_by,uploaded_at,status,progress_status,publication_status,keywords,comments,"
+            "mentor_department,mentor_email,mentor_contact) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (title, domain_auto, year, team, mentor, filename, uploaded_by,
              datetime.now().strftime("%Y-%m-%d %H:%M"), status,
-             progress_status or status, publication_status, keywords, comments))
+             progress_status or status, publication_status, keywords, comments,
+             mentor_department, mentor_email, mentor_contact))
         return cur.lastrowid
 
 
@@ -104,16 +120,17 @@ def add_team_members(project_id, members):
         c.execute("DELETE FROM team_members WHERE project_id=?", (project_id,))
         for number, member in enumerate(members, 1):
             c.execute(
-                "INSERT INTO team_members(project_id,member_number,student_name,department) "
-                "VALUES (?,?,?,?)",
-                (project_id, number, member["name"].strip(), member["department"].strip())
+                "INSERT INTO team_members(project_id,member_number,student_name,department,batch,semester) "
+                "VALUES (?,?,?,?,?,?)",
+                (project_id, number, member["name"].strip(), member["department"].strip(),
+                 str(member.get("batch", "")).strip(), str(member.get("semester", "")).strip())
             )
 
 
 def get_team_members(project_id):
     with conn() as c:
         return [dict(r) for r in c.execute(
-            "SELECT member_number, student_name, department FROM team_members "
+            "SELECT member_number, student_name, department, batch, semester FROM team_members "
             "WHERE project_id=? ORDER BY member_number", (project_id,)
         )]
 
