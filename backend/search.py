@@ -89,27 +89,27 @@ def keyword_search(query, k=5, domain=None):
     if not terms:
         return []
 
-    per_project = defaultdict(lambda: {"score": 0.0, "best": None, "matched": set()})
+    # Score each project from its strongest coherent passage, not the sum
+    # of scattered one-word matches across unrelated chunks.
+    per_project = defaultdict(list)
     for chunk in chunks:
         score = scores.get(chunk["chunk_id"], 0.0)
         if score <= 0:
             continue
-        record = per_project[chunk["project_id"]]
-        record["score"] += score
         present = set(_tokens(chunk["text"]))
-        record["matched"].update(set(terms) & present)
-        if record["best"] is None or score > record["best"][0]:
-            record["best"] = (score, chunk["text"], chunk.get("section", "Body"))
+        coverage = len(set(terms) & present) / len(terms)
+        per_project[chunk["project_id"]].append(
+            (score, coverage, chunk["text"], chunk.get("section", "Body"))
+        )
 
     ranked = []
     for project in db.list_projects():
-        record = per_project.get(project["id"])
-        if not record or not dom_ok(project, domain):
+        if not dom_ok(project, domain):
             continue
-        coverage = len(record["matched"]) / len(terms)
-        # Avoid returning a project for a single incidental word match.
-        if len(terms) >= 2 and coverage < 0.5:
-            continue
+        passages = per_project.get(project["id"], [])
+        passages.sort(key=lambda item: item[0] * (0.65 + 0.35 * item[1]), reverse=True)
+        best = passages[0] if passages else None
+
         metadata = " ".join([
             project.get("title") or "",
             project.get("domain") or "",
@@ -117,22 +117,35 @@ def keyword_search(query, k=5, domain=None):
         ])
         metadata_terms = set(_tokens(metadata))
         metadata_coverage = len(set(terms) & metadata_terms) / len(terms)
-        phrase_boost = 1.25 if " ".join(terms) in metadata.lower() else 0.0
-        score = record["score"] * (0.7 + 0.3 * coverage)
-        score += metadata_coverage * 2.0 + phrase_boost
-        best = record["best"]
-        if best:
-            ranked.append((score, project["id"], best[1], best[2], coverage))
-    ranked.sort(key=lambda item: item[0], reverse=True)
 
+        # Require the query concept to occur together in at least one
+        # research passage or be strongly represented in project metadata.
+        body_coverage = best[1] if best else 0.0
+        if len(terms) >= 2 and max(body_coverage, metadata_coverage) < 0.5:
+            continue
+        if not best and metadata_coverage < 0.5:
+            continue
+
+        body_score = best[0] * (0.65 + 0.35 * body_coverage) if best else 0.0
+        # A second supporting passage helps, but cannot dominate the best match.
+        support_score = passages[1][0] if len(passages) > 1 else 0.0
+        phrase_boost = 1.5 if " ".join(terms) in metadata.lower() else 0.0
+        score = body_score + 0.15 * support_score + 2.0 * metadata_coverage + phrase_boost
+
+        if best:
+            snippet, section = best[2], best[3]
+        else:
+            snippet, section = metadata, "Project metadata"
+        ranked.append((score, project["id"], snippet, section, max(body_coverage, metadata_coverage)))
+
+    ranked.sort(key=lambda item: item[0], reverse=True)
     results = []
     for score, pid, snippet, section, coverage in ranked[:k]:
-        reasons = [f"Matched in {section}", f"Query term coverage: {coverage:.0%}"]
+        reasons = [f"Strongest match in {section}", f"Concept term coverage: {coverage:.0%}"]
         result = _package(pid, score, snippet, section, reasons)
         if result:
             results.append(result)
     return results
-
 
 def semantic_search(query, k=5, domain=None):
     chunks = _all_chunks()
