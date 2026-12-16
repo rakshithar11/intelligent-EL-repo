@@ -32,7 +32,8 @@ def init_db():
         CREATE TABLE IF NOT EXISTS chunks(
             chunk_id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER,
-            text TEXT
+            text TEXT,
+            section TEXT DEFAULT 'Body'
         );
         CREATE TABLE IF NOT EXISTS team_members(
             member_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,6 +59,10 @@ def init_db():
         );
         """)
         # Migrate existing databases without deleting existing projects.
+        chunk_columns = {r["name"] for r in c.execute("PRAGMA table_info(chunks)")}
+        if "section" not in chunk_columns:
+            c.execute("ALTER TABLE chunks ADD COLUMN section TEXT DEFAULT 'Body'")
+
         existing = {r["name"] for r in c.execute("PRAGMA table_info(projects)")}
         for column, definition in (
             ("status", "TEXT DEFAULT ''"),
@@ -157,14 +162,38 @@ def delete_project(pid):
     return ids
 
 
-def add_chunks(project_id, texts):
+def add_chunks(project_id, chunks):
+    """Store chunks as strings or {text, section} records; return chunk IDs."""
     ids = []
     with conn() as c:
-        for t in texts:
-            cur = c.execute("INSERT INTO chunks(project_id,text) VALUES (?,?)",
-                            (project_id, t))
+        for item in chunks:
+            if isinstance(item, dict):
+                text = item.get("text", "")
+                section = item.get("section", "Body")
+            else:
+                text, section = str(item), "Body"
+            if not text.strip():
+                continue
+            cur = c.execute(
+                "INSERT INTO chunks(project_id,text,section) VALUES (?,?,?)",
+                (project_id, text, section)
+            )
             ids.append(cur.lastrowid)
     return ids
+
+
+def replace_project_chunks(project_id, chunks):
+    """Replace a project's searchable chunks during a controlled re-index."""
+    with conn() as c:
+        c.execute("DELETE FROM chunks WHERE project_id=?", (project_id,))
+    return add_chunks(project_id, chunks)
+
+
+def all_projects_with_files():
+    with conn() as c:
+        return [dict(r) for r in c.execute(
+            "SELECT id, title, filename FROM projects ORDER BY id"
+        )]
 
 
 def list_projects(domain=None, search=None):
@@ -194,7 +223,7 @@ def get_chunks_by_ids(ids):
     marks = ",".join("?" * len(ids))
     with conn() as c:
         return [dict(r) for r in c.execute(
-            f"SELECT chunk_id, project_id, text FROM chunks WHERE chunk_id IN ({marks})", ids)]
+            f"SELECT chunk_id, project_id, text, section FROM chunks WHERE chunk_id IN ({marks})", ids)]
 
 
 def list_domains():

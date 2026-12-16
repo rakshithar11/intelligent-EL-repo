@@ -457,8 +457,12 @@ def project_card(p, prefix):
                 use_container_width=True
             )
 
+        if p.get("match_section"):
+            st.caption("Relevance match: " + p["match_section"])
+        if p.get("match_reason"):
+            st.caption("Why this result: " + " · ".join(p["match_reason"]))
         if p.get("snippet"):
-            st.caption("Matching content: " + p["snippet"])
+            st.caption("Matching research content: " + p["snippet"])
 
         path = os.path.join(ingest.RAW, p["filename"])
 
