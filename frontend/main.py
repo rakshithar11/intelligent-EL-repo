@@ -424,6 +424,13 @@ def project_card(p, prefix):
             f"**Team:** {p.get('team') or '-'}  |  "
             f"**Mentor:** {p.get('mentor') or '-'}"
         )
+        mentor_details = [
+            f"Department: {p.get('mentor_department')}" if p.get("mentor_department") else "",
+            f"Email: {p.get('mentor_email')}" if p.get("mentor_email") else "",
+            f"Contact: {p.get('mentor_contact')}" if p.get("mentor_contact") else "",
+        ]
+        if any(mentor_details):
+            st.caption("Faculty mentor details · " + " | ".join(x for x in mentor_details if x))
 
         if p.get("progress_status"):
             st.write(f"**Research progress:** {p['progress_status']}")
@@ -440,8 +447,12 @@ def project_card(p, prefix):
         if members:
             st.markdown("**Team members**")
             st.dataframe(
-                [{"Student": m["student_name"], "Department": m["department"]}
-                 for m in members],
+                [{
+                    "Student": m["student_name"],
+                    "Department": m["department"],
+                    "Batch": m.get("batch", ""),
+                    "Semester": m.get("semester", "")
+                } for m in members],
                 hide_index=True,
                 use_container_width=True
             )
@@ -1443,9 +1454,25 @@ elif page == "Upload Documents":
 
     st.subheader("Project Information")
 
-    c1, c2 = st.columns(2)
-    team = c1.text_input("Team name", key="upload_team")
-    mentor = c2.text_input("Faculty mentor", key="upload_mentor")
+    team = st.text_input("Team name", key="upload_team")
+
+    st.subheader("Faculty Mentor Details")
+    mentor_name = st.text_input("Mentor name", key="upload_mentor")
+    mentor_col1, mentor_col2 = st.columns(2)
+    mentor_department = mentor_col1.selectbox(
+        "Mentor department",
+        DEPARTMENTS,
+        key="upload_mentor_department"
+    )
+    mentor_email = mentor_col2.text_input(
+        "Mentor email",
+        key="upload_mentor_email"
+    )
+    mentor_contact = st.text_input(
+        "Mentor contact number",
+        placeholder="Enter contact number",
+        key="upload_mentor_contact"
+    )
 
     c1, c2 = st.columns(2)
     year = c1.text_input(
@@ -1519,10 +1546,23 @@ elif page == "Upload Documents":
                 DEPARTMENTS,
                 key=f"upload_student_department_{member_no}"
             )
+            batch_col, semester_col = st.columns(2)
+            batch = batch_col.text_input(
+                "Batch (admission year)",
+                placeholder="e.g. 2024",
+                key=f"upload_student_batch_{member_no}"
+            )
+            semester = semester_col.selectbox(
+                "Semester",
+                ["1", "2", "3", "4", "5", "6", "7"],
+                key=f"upload_student_semester_{member_no}"
+            )
             if student_name.strip():
                 team_members.append({
                     "name": student_name.strip(),
-                    "department": department.strip()
+                    "department": department.strip(),
+                    "batch": batch.strip(),
+                    "semester": semester
                 })
 
     if st.button(
@@ -1535,8 +1575,14 @@ elif page == "Upload Documents":
         validation_errors = []
         if not team.strip():
             validation_errors.append("Enter the team name.")
-        if not mentor.strip():
-            validation_errors.append("Enter the faculty mentor.")
+        if not mentor_name.strip():
+            validation_errors.append("Enter the faculty mentor name.")
+        if not mentor_department.strip():
+            validation_errors.append("Select the faculty mentor department.")
+        if not mentor_email.strip() or "@" not in mentor_email.strip():
+            validation_errors.append("Enter a valid faculty mentor email address.")
+        if not mentor_contact.strip():
+            validation_errors.append("Enter the faculty mentor contact number.")
         if not year.strip():
             validation_errors.append("Enter the academic year.")
         if not progress_status:
@@ -1547,8 +1593,13 @@ elif page == "Upload Documents":
             validation_errors.append("Enter exactly 3 or 4 project keywords.")
         if len(team_members) < 4 or len(team_members) > 5:
             validation_errors.append("Enter details for at least 4 and no more than 5 students.")
-        if any(not m["name"] or not m["department"] for m in team_members):
-            validation_errors.append("Each entered student must have both a name and a department.")
+        if any(
+            not m["name"] or not m["department"] or not m["batch"] or not m["semester"]
+            for m in team_members
+        ):
+            validation_errors.append(
+                "Each entered student must have a name, department, batch and semester."
+            )
 
         if validation_errors:
             for error in validation_errors:
@@ -1562,7 +1613,10 @@ elif page == "Upload Documents":
                         os.path.basename(file.name),
                         file.getvalue(),
                         team=team.strip(),
-                        mentor=mentor.strip(),
+                        mentor=mentor_name.strip(),
+                        mentor_department=mentor_department.strip(),
+                        mentor_email=mentor_email.strip(),
+                        mentor_contact=mentor_contact.strip(),
                         year=year.strip(),
                         domain_override=final_domain,
                         status=progress_status,
