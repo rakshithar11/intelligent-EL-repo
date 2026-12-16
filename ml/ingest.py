@@ -259,11 +259,13 @@ def rebuild_search_index():
         path = os.path.join(RAW, project["filename"] or "")
         if not os.path.isfile(path):
             missing.append(project["filename"])
+            db.replace_project_chunks(project["id"], [])
             continue
         sections = read_sections(path)
         chunks = make_chunks(sections)
         if not chunks:
             missing.append(project["filename"])
+            db.replace_project_chunks(project["id"], [])
             continue
         ids = db.replace_project_chunks(project["id"], chunks)
         vectors = _build_vectors(chunks)
